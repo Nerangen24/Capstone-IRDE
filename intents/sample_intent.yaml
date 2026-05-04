@@ -1,0 +1,6 @@
+resource_id: vm-sales-01
+intent:
+  max_daily_runtime_hours: 6
+  expected_cpu_utilization: "< 40%"
+  allowed_regions:
+    - central-india
