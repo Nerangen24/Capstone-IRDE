@@ -42,3 +42,6 @@ def load_usage(tenant_id: str, resource_id: str) -> List[Dict]:
         return []
 
     return store.get(tenant_id, {}).get(resource_id, [])
+
+def load_all_usage(tenant_id: str, resource_id: str) -> List[Dict]:
+    return load_usage(tenant_id, resource_id)

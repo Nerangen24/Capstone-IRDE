@@ -1,23 +1,17 @@
 from app.policies.base_policy import BasePolicy
-
-
 class RegionPolicy(BasePolicy):
     name = "region-policy"
-
     def evaluate(self, intent: dict, usage: dict) -> list[dict]:
         results = []
-
-        allowed_regions = intent.get("allowed_regions", [])
-        actual_region = usage.get("region")
-
-        if not allowed_regions or not actual_region:
+        allowed = intent.get("allowed_regions", [])
+        region = usage.get("region")
+        if not allowed or not region:
             return results
-
-        if actual_region not in allowed_regions:
+        if region not in allowed:
             results.append({
                 "policy": self.name,
                 "status": "violation",
-                "reason": f"Region {actual_region} not allowed {allowed_regions}"
+                "reason": f"Region {region} not allowed {allowed}"
             })
         else:
             results.append({
@@ -25,5 +19,4 @@ class RegionPolicy(BasePolicy):
                 "status": "compliant",
                 "reason": "Region compliant"
             })
-
         return results
