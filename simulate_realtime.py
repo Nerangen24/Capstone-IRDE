@@ -12,10 +12,12 @@ headers = {
 
 print("🚀 Starting real-time simulation...")
 
+print("⏳ Waiting before sending usage...")
+time.sleep(5)
+
 while True:
-    # Mix of valid + invalid scenarios
-    runtime = random.choice([4, 5, 6, 7, 8])   # >6 → violation
-    region = random.choice(["eastus", "westus"])  # westus → violation
+    runtime = random.choice([4, 5, 6, 7, 8])   # >6 = violation
+    region = random.choice(["eastus", "westus"])  # westus = violation
 
     data = {
         "resource_id": "vm-sales-01",
@@ -30,3 +32,5 @@ while True:
         print("Sent:", data, "| Status:", res.status_code)
     except Exception as e:
         print("Error:", e)
+
+    time.sleep(1)

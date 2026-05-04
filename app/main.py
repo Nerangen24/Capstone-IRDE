@@ -1,5 +1,4 @@
 from fastapi import FastAPI, Depends
-import os
 
 app = FastAPI(title="IRDE – Intent-Aware Drift Engine")
 
@@ -34,68 +33,26 @@ def define_intent(resource_intent: ResourceIntent, tenant_id: str = Depends(get_
     return {"status": "success"}
 
 
+# ✅ FIX: Block usage if intent not present
 @app.post("/usage", dependencies=[Depends(verify_api_key)])
 def ingest_usage(usage: UsageSnapshot, tenant_id: str = Depends(get_tenant_id)):
 
-    # 1. Store usage
-    save_usage(tenant_id, usage.dict())
-
-    # 2. Load intent
     intent = load_intent(tenant_id, usage.resource_id)
 
     if not intent:
         return {
-            "resource_id": usage.resource_id,
-            "status": "no_intent_defined"
+            "error": "Intent not defined for this resource",
+            "resource_id": usage.resource_id
         }
 
-    # 3. Evaluate drift immediately
-    drift = evaluate_intent_vs_usage(intent, usage.dict())
-    violations = drift.get("violations", [])
+    save_usage(tenant_id, usage.dict())
 
-    # 4. Trend analysis
-    usages = load_usage(tenant_id, usage.resource_id)
-    trend = analyze_drift_trend(usages, intent)
-
-    # 5. Confidence score
-    confidence = calculate_confidence(
-        violations,
-        trend.get("trend", "unknown")
-    )
-
-    # 6. Risk score
-    risk_score = calculate_risk_score(
-        "HIGH" if violations else "LOW",
-        confidence
-    )
-
-    # 7. Summary
-    summary = generate_summary(
-        usage.resource_id,
-        violations,
-        risk_score,
-        trend
-    )
-
-    # 8. Logging
-    log_event("REALTIME_EVALUATED", {
+    log_event("USAGE_INGESTED", {
         "tenant_id": tenant_id,
-        "resource_id": usage.resource_id,
-        "violations": violations,
-        "risk_score": risk_score
+        "resource_id": usage.resource_id
     })
 
-    # 9. Return evaluated result (IMPORTANT)
-    return {
-        "resource_id": usage.resource_id,
-        "status": "intent_violation" if violations else "compliant",
-        "violations": violations,
-        "policy_evaluations": drift.get("policy_evaluations", []),
-        "trend": trend,
-        "confidence": confidence,
-        "risk_score": risk_score,
-        "executive_summary": summary
-    }
+    return {"status": "success"}
 
 
 @app.get("/drift/{resource_id}", dependencies=[Depends(verify_api_key)])
@@ -110,13 +67,20 @@ def check_drift(resource_id: str, tenant_id: str = Depends(get_tenant_id)):
     if not usages:
         return {"error": "No usage data found"}
 
-    latest_usage = usages[-1]
+    # ✅ FIX: evaluate last N records instead of only latest
+    recent_usages = usages[-10:]
 
-    drift = evaluate_intent_vs_usage(intent, latest_usage)
+    all_violations = []
+    policy_evals = []
+
+    for u in recent_usages:
+        drift = evaluate_intent_vs_usage(intent, u)
+        all_violations.extend(drift.get("violations", []))
+        policy_evals.extend(drift.get("policy_evaluations", []))
+
+    violations = list(set(all_violations))
 
     trend = analyze_drift_trend(usages, intent)
-
-    violations = drift.get("violations", [])
 
     confidence = calculate_confidence(
         violations,
@@ -146,7 +110,7 @@ def check_drift(resource_id: str, tenant_id: str = Depends(get_tenant_id)):
         "resource_id": resource_id,
         "status": "intent_violation" if violations else "compliant",
         "violations": violations,
-        "policy_evaluations": drift.get("policy_evaluations", []),
+        "policy_evaluations": policy_evals,
         "trend": trend,
         "confidence": confidence,
         "risk_score": risk_score,
