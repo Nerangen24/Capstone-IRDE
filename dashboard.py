@@ -24,24 +24,39 @@ placeholder = st.empty()
 while True:
     with placeholder.container():
 
-        # ===== Drift Status =====
-        drift = requests.get(
-            f"{BASE_URL}/drift/{RESOURCE_ID}", headers=headers
-        ).json()
+        # ================= DRIFT =================
+        try:
+            drift_res = requests.get(
+                f"{BASE_URL}/drift/{RESOURCE_ID}",
+                headers=headers,
+                timeout=2
+            )
 
+            if drift_res.status_code != 200:
+                st.error(f"Drift API error: {drift_res.status_code}")
+                st.text(drift_res.text)
+                time.sleep(2)
+                continue
+
+            drift = drift_res.json()
+
+        except Exception as e:
+            st.error(f"Drift API failed: {e}")
+            time.sleep(2)
+            continue
+
+        # 🔔 Notification logic
         current = drift.get("violations", [])
         previous = st.session_state.last_violations
 
-        # 🔥 detect new violations
         new_violations = [v for v in current if v not in previous]
 
-        # 🔔 show popup notifications
         for v in new_violations:
             st.toast(f"🚨 {v}", icon="⚠️")
 
         st.session_state.last_violations = current
 
-        # ===== Status UI =====
+        # ================= STATUS =================
         if drift.get("status") == "intent_violation":
             st.error("🚨 STATUS: VIOLATION")
         else:
@@ -49,14 +64,34 @@ while True:
 
         st.write("### Violations:", current)
 
-        # ===== Graph =====
-        res = requests.get(
-            f"{BASE_URL}/usage-history/{RESOURCE_ID}", headers=headers
-        )
-        data = res.json()
+        # ================= GRAPH =================
+        try:
+            usage_res = requests.get(
+                f"{BASE_URL}/usage-history/{RESOURCE_ID}",
+                headers=headers,
+                timeout=2
+            )
 
-        if data:
+            if usage_res.status_code != 200:
+                st.warning("Usage history not available")
+                time.sleep(2)
+                continue
+
+            data = usage_res.json()
+
+        except Exception as e:
+            st.error(f"Usage API failed: {e}")
+            time.sleep(2)
+            continue
+
+        if not data:
+            st.warning("No usage data yet...")
+        else:
             df = pd.DataFrame(data)
+
+            # ensure numeric
+            df["runtime_hours"] = pd.to_numeric(df["runtime_hours"], errors="coerce")
+            df["avg_cpu_utilization"] = pd.to_numeric(df["avg_cpu_utilization"], errors="coerce")
 
             col1, col2 = st.columns(2)
 

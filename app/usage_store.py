@@ -5,7 +5,9 @@ from datetime import date, datetime
 
 USAGE_FILE = Path("intents/usage_store.json")
 
-USAGE_FILE.parent.mkdir(exist_ok=True)
+# ✅ Ensure folder + file always exist
+USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+
 if not USAGE_FILE.exists():
     USAGE_FILE.write_text(json.dumps({}))
 
@@ -18,9 +20,16 @@ def _serialize(data: Dict):
 
 
 def save_usage(tenant_id: str, usage_data: Dict):
-    store = json.loads(USAGE_FILE.read_text())
+    # ✅ SAFE READ
+    if not USAGE_FILE.exists():
+        store = {}
+    else:
+        try:
+            store = json.loads(USAGE_FILE.read_text())
+        except Exception:
+            store = {}
 
-    if tenant_id not in store or not isinstance(store.get(tenant_id), dict):
+    if tenant_id not in store:
         store[tenant_id] = {}
 
     resource_id = usage_data.get("resource_id")
@@ -32,16 +41,19 @@ def save_usage(tenant_id: str, usage_data: Dict):
 
     store[tenant_id][resource_id].append(usage_data)
 
+    # keep last 50 entries
+    store[tenant_id][resource_id] = store[tenant_id][resource_id][-50:]
+
     USAGE_FILE.write_text(json.dumps(store, indent=2))
 
 
 def load_usage(tenant_id: str, resource_id: str) -> List[Dict]:
-    store = json.loads(USAGE_FILE.read_text())
+    if not USAGE_FILE.exists():
+        return []
 
-    if not isinstance(store.get(tenant_id), dict):
+    try:
+        store = json.loads(USAGE_FILE.read_text())
+    except Exception:
         return []
 
     return store.get(tenant_id, {}).get(resource_id, [])
-
-def load_all_usage(tenant_id: str, resource_id: str) -> List[Dict]:
-    return load_usage(tenant_id, resource_id)

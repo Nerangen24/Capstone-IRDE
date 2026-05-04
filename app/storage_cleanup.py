@@ -1,8 +1,16 @@
-import os
+from pathlib import Path
 import shutil
-from app.config import settings
+import json
+
 def reset_storage():
-    data_dir = settings.DATA_DIR
-    if os.path.exists(data_dir):
-        shutil.rmtree(data_dir)
-    os.makedirs(data_dir, exist_ok=True)
+    for folder in ["data", "intents"]:
+        path = Path(folder)
+
+        if path.exists():
+            shutil.rmtree(path)
+
+        path.mkdir(parents=True, exist_ok=True)
+
+    # ✅ recreate usage file explicitly
+    usage_file = Path("intents/usage_store.json")
+    usage_file.write_text(json.dumps({}))
