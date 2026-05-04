@@ -36,14 +36,66 @@ def define_intent(resource_intent: ResourceIntent, tenant_id: str = Depends(get_
 
 @app.post("/usage", dependencies=[Depends(verify_api_key)])
 def ingest_usage(usage: UsageSnapshot, tenant_id: str = Depends(get_tenant_id)):
+
+    # 1. Store usage
     save_usage(tenant_id, usage.dict())
 
-    log_event("USAGE_INGESTED", {
+    # 2. Load intent
+    intent = load_intent(tenant_id, usage.resource_id)
+
+    if not intent:
+        return {
+            "resource_id": usage.resource_id,
+            "status": "no_intent_defined"
+        }
+
+    # 3. Evaluate drift immediately
+    drift = evaluate_intent_vs_usage(intent, usage.dict())
+    violations = drift.get("violations", [])
+
+    # 4. Trend analysis
+    usages = load_usage(tenant_id, usage.resource_id)
+    trend = analyze_drift_trend(usages, intent)
+
+    # 5. Confidence score
+    confidence = calculate_confidence(
+        violations,
+        trend.get("trend", "unknown")
+    )
+
+    # 6. Risk score
+    risk_score = calculate_risk_score(
+        "HIGH" if violations else "LOW",
+        confidence
+    )
+
+    # 7. Summary
+    summary = generate_summary(
+        usage.resource_id,
+        violations,
+        risk_score,
+        trend
+    )
+
+    # 8. Logging
+    log_event("REALTIME_EVALUATED", {
         "tenant_id": tenant_id,
-        "resource_id": usage.resource_id
+        "resource_id": usage.resource_id,
+        "violations": violations,
+        "risk_score": risk_score
     })
 
-    return {"status": "success"}
+    # 9. Return evaluated result (IMPORTANT)
+    return {
+        "resource_id": usage.resource_id,
+        "status": "intent_violation" if violations else "compliant",
+        "violations": violations,
+        "policy_evaluations": drift.get("policy_evaluations", []),
+        "trend": trend,
+        "confidence": confidence,
+        "risk_score": risk_score,
+        "executive_summary": summary
+    }
 
 
 @app.get("/drift/{resource_id}", dependencies=[Depends(verify_api_key)])
